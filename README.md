@@ -126,12 +126,13 @@ Changed from the phone app or NBT Manager's settings page; they apply at once.
 ## Bridge
 
 The package carries the module (built with the NBT toolchain, loaded by NBT
-Manager's `nbt-runner`) and declares bridge 1.7: `show`, `controller`, `files`
-and `runner` required, `status`, `live-settings` and `gamepad` optional, and
+Manager's `nbt-runner`) and declares bridge 1.11: `show`, `controller`, `files`
+and `runner` required, `status`, `live-settings`, `gamepad` and `companion`
+(the phone page) optional, and
 the files policy
 `md,gen,smd,bin,32x,sms,gg,sg,sc,cue,iso,chd,m3u,wav,mp3,ogg|1024|16384|folders=m3u,cue`.
 It also carries what the phone app shows before an install (the PicoDrive
-version, the project, the licence, notices), so it needs NBT Manager 0.3.1 or
+version, the project, the licence, notices), so it needs NBT Manager 0.8.0 or
 later. PicoDrive reports the game played as its status. NBT Manager keeps its
 standard error as its log (shown, shared and cleared from the phone app); the
 Debug log setting adds tracing and the core's debug messages.
@@ -159,7 +160,7 @@ unit stops a misaligned access with SIGBUS, which x86 never shows.
 Head unit: PicoDrive is not GPL or LGPL code, so the application is a
 **module** (`sdk/docs/native-apps.md`): built with the NBT toolchain (`make -C
 ../sdk toolchain` once) and loaded by the `nbt-runner` NBT Manager ships
-(bridge 1.7, `runner`).
+(`runner`).
 
 ```sh
 make -j"$(nproc)" module                                 # build/nbt-picodrive.so
