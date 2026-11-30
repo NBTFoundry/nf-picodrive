@@ -194,7 +194,7 @@ class PlayTest(unittest.TestCase):
         app = self.start()
         self.press(0)
         self.tap(SOUTH)  # the only game: the BIOS and notes.txt are not listed
-        app.wait(r"game Test Game\.md: \d+x\d+, 60\.\d+ fps")
+        app.wait(r"game: \d+x\d+, 60\.\d+ fps")
         self.menu(1)  # Save state
         app.wait(r"State saved in slot 1")
         state = self.data / "states" / "Test Game.md.state1"
@@ -210,7 +210,7 @@ class PlayTest(unittest.TestCase):
         app = self.start(region="europe")
         self.press(0)
         self.tap(SOUTH)
-        app.wait(r"game Test Game\.md: \d+x\d+, 50\.\d+ fps")
+        app.wait(r"game: \d+x\d+, 50\.\d+ fps")
         self.assertEqual(app.stop(), 0)
 
 
