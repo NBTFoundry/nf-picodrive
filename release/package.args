@@ -62,3 +62,8 @@ No game or BIOS is included.
 --text=
 --text
 Source, licences and notices: https://github.com/NBTFoundry/nf-picodrive
+
+--icon
+release/icon.png
+--name
+PicoDrive
