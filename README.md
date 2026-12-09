@@ -128,13 +128,13 @@ Changed from the phone app or NBT Manager's settings page; they apply at once.
 ## Bridge
 
 The package carries the module (built with the NBT toolchain, loaded by NBT
-Manager's `nbt-runner`) and declares bridge 1.11: `show`, `controller`, `files`
+Manager's `nbt-runner`) and declares bridge 1.23: `show`, `controller`, `files`
 and `runner` required, `status`, `live-settings`, `gamepad` and `companion`
 (the phone page) optional, and
 the files policy
 `md,gen,smd,bin,32x,sms,gg,sg,sc,cue,iso,chd,m3u,wav,mp3,ogg|1024|16384|folders=m3u,cue`.
 It also carries what the phone app shows before an install (the PicoDrive
-version, the project, the licence, notices), so it needs NBT Manager 0.8.0 or
+version, the project, the licence, notices), so it needs NBT Manager 0.39.0 or
 later. PicoDrive reports the game played as its status. NBT Manager keeps its
 standard error as its log (shown, shared and cleared from the phone app); the
 Debug log setting adds tracing and the core's debug messages.
@@ -200,7 +200,7 @@ private image), signs it with the apps key after a maintainer approves the run
 (the `release` environment, secret `APPS_SIGNING_KEY`, tags `v*` only) and
 publishes `picodrive-X.Y.Z.nbt`, sequence `X*1000000 + Y*1000 + Z`.
 `release/sdk.ref` is the SDK commit both build against: [SDK
-0.2.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.2.0).
+0.16.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.16.0).
 
 ## To confirm on the head unit
 
