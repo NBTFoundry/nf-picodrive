@@ -198,9 +198,7 @@ generator and unaligned access), the SH-2 recompiler for the 32X with its ARM
 back end (`ARCH=arm`) on NBT Evo and its x86 one (`ARCH=i686`) on the original
 NBT, and the zlib and Tremor PicoDrive bundles. Two flags come after upstream's
 own: `-w` and `-fno-lto` (its objects go into an archive). On x86 only,
-libretro-common's `memsync()` finds `msync()` in `src/compat/msync.h` (the
-module runtime has none; nothing calls it) and zstd's weak tracing hooks stay
-off (`ZSTD_TRACE=0`): a module imports nothing.
+zstd's weak tracing hooks stay off (`ZSTD_TRACE=0`): a module imports nothing.
 
 ## Releases
 
@@ -213,7 +211,7 @@ private image), signs it with the apps key after a maintainer approves the run
 (the `release` environment, secret `APPS_SIGNING_KEY`, tags `v*` only) and
 publishes `picodrive-X.Y.Z.nbt` and `picodrive-X.Y.Z-x86.nbt` (the original
 NBT), sequence `X*1000000 + Y*1000 + Z`. `release/sdk.ref` is the SDK commit
-both build against: [SDK 0.23.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.23.0).
+both build against: [SDK 0.24.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.24.0).
 
 ## To confirm on the head unit
 
@@ -234,7 +232,6 @@ both build against: [SDK 0.23.0](https://github.com/NBTFoundry/sdk/releases/tag/
 | `third_party/picodrive/` | PicoDrive (irixxxx/picodrive), unmodified (submodule) |
 | `src/main.cpp` | The application: the SDK's libretro host with PicoDrive's settings; the game list without the BIOS files |
 | `src/controls.*` | The Mega Drive pad's layout for each pad family, the iDrive controller and the keyboard |
-| `src/compat/` | `msync()` for the original NBT's module build (`msync.h`) |
 | `tests/` | Controls unit test (`controls_test.cpp`), health check, play and package tests (`test_picodrive.py`) |
 | `tools/` | `core.mk` (upstream's objects into a library); PicoDrive's version for the package (`package_version.py`); notices (`make_notice.py`) |
 | `release/` | The package description and the SDK commit to build against |

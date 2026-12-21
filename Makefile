@@ -99,11 +99,10 @@ $(call core_lib,asan): FORCE
 # recompiler's ARM back end, the C sound mixer). The original NBT
 # (QNX_CPU=x86, BUILD_DIR=build/x86): ARCH=i686, upstream's C cores with the
 # SH2 recompiler's x86 back end.
-# There the module runtime's missing msync() comes from src/compat/msync.h,
-# and zstd's tracing hooks stay off (ZSTD_TRACE=0): on x86 they are weak
+# There zstd's tracing hooks stay off (ZSTD_TRACE=0): on x86 they are weak
 # symbols nothing defines, which a module may not import.
 CORE_ARCH_mod := $(if $(filter x86,$(QNX_CPU)),i686,arm)
-CORE_COMPAT_mod := $(if $(filter x86,$(QNX_CPU)),-include $(abspath src/compat/msync.h) -DZSTD_TRACE=0)
+CORE_COMPAT_mod := $(if $(filter x86,$(QNX_CPU)),-DZSTD_TRACE=0)
 CORE_ENV_mod = CFLAGS="$(NBT_MOD_CFLAGS) $(CORE_COMPAT_mod)"
 CORE_ARGS_mod = CC="$(NBT_MOD_CC)" AR="$(NBT_MOD_AR)" ARCH=$(CORE_ARCH_mod) NBT_CORE_CFLAGS="$(CORE_FLAGS_AFTER)"
 $(call core_lib,mod): FORCE | nbt-sdk-mod
@@ -290,4 +289,4 @@ $(call nbt_stamp,$(call stamp,core-host),$(CORE_MAKE_ARGS) $(CORE_ENV_host) $(CO
 $(call nbt_stamp,$(call stamp,core-asan),$(CORE_MAKE_ARGS) $(CORE_ENV_asan) $(CORE_ARGS_asan) \
 	$(CORE_PATCHES_SUM),$(CC))
 $(call nbt_stamp,$(call stamp,core-mod),$(CORE_MAKE_ARGS) $(CORE_ENV_mod) $(CORE_ARGS_mod) $(CORE_PATCHES_SUM),, \
-	$(NBT_TOOLCHAIN)/VERSION $(if $(CORE_COMPAT_mod),src/compat/msync.h))
+	$(NBT_TOOLCHAIN)/VERSION)
