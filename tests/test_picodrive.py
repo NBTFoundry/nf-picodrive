@@ -23,6 +23,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 APP = Path(os.environ.get("NBT_PICODRIVE_APP", ROOT / "build/nbt-picodrive-host"))
 MGR_DIR = Path(os.environ.get("NBT_MGR_DIR", ROOT.parent / "manager"))
+VERIFY = Path(os.environ.get("NBT_VERIFY", MGR_DIR / "build" / "nbt-verify"))
 
 SOUTH, VIEW, MENU, DOWN = 1 << 0, 1 << 6, 1 << 7, 1 << 12
 XBOX = 1
@@ -214,54 +215,84 @@ class PlayTest(unittest.TestCase):
         self.assertEqual(app.stop(), 0)
 
 
+EM_386, EM_ARM = 3, 40
+
+
+def manifest_of(package):
+    raw = package.read_bytes()
+    return raw[24 : 24 + int.from_bytes(raw[8:12], "big")].decode("ascii")
+
+
 class PackageTest(unittest.TestCase):
-    def test_the_package_declares_files_and_its_settings(self):
-        verify = MGR_DIR / "build" / "nbt-verify"
-        if not (MGR_DIR / "tools/package.py").exists() or not verify.exists():
+    def setUp(self):
+        self.verify = VERIFY
+        if not (MGR_DIR / "tools/package.py").exists() or not self.verify.exists():
             self.skipTest("the manager's tools/package.py or build/nbt-verify is missing")
         if not shutil.which("openssl"):
             self.skipTest("openssl is missing")
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            key, public = tmp / "app.key", tmp / "app.pub"
-            subprocess.run(["openssl", "genrsa", "-out", key, "3072"], check=True, capture_output=True)
-            subprocess.run(["openssl", "rsa", "-in", key, "-pubout", "-out", public], check=True,
-                           capture_output=True)
-            # A stand-in for the module: ARM ET_DYN with the SDK's NBT ABI note.
-            binary = tmp / "stand-in.so"
-            note = struct.pack("<III", 4, 12, 1) + b"NBT\0" + struct.pack("<III", 1, 1, 1)
-            elf = bytearray(52)
-            elf[:7] = b"\x7fELF\x01\x01\x01"
-            struct.pack_into("<HHI", elf, 16, 3, 40, 1)
-            struct.pack_into("<I", elf, 28, 52)
-            struct.pack_into("<HHH", elf, 40, 52, 32, 1)
-            phdr = struct.pack("<IIIIIIII", 4, 84, 0, 0, len(note), len(note), 4, 4)
-            binary.write_bytes(bytes(elf) + phdr + note)
-            subprocess.run(["make", "-s", "-C", str(ROOT), "package", f"BUILD_DIR={tmp}",
-                            f"PACKAGE_INPUT={binary}", f"APP_KEY={key}", f"NBT_MGR_DIR={MGR_DIR}",
-                            "APP_VERSION=0.1.0"], check=True, capture_output=True)
-            package = tmp / "picodrive-0.1.0.nbt"
-            out = subprocess.run([str(verify), str(package), str(public), "picodrive",
-                                  "nbt_6.5_armv7"], check=True, capture_output=True, text=True).stdout
-            self.assertIn("app=picodrive\n", out)
-            self.assertIn("bridge=1.23\n", out)
-            self.assertIn("bridge-uses=show,controller,files,runner\n", out)
-            self.assertIn("bridge-optional=status,live-settings,gamepad,companion\n", out)
-            raw = package.read_bytes()
-            manifest = raw[24 : 24 + int.from_bytes(raw[8:12], "big")].decode("ascii")
-            self.assertIn("bridge-files=md,gen,smd,bin,32x,sms,gg,sg,sc,cue,iso,chd,m3u,wav,mp3,ogg"
-                          "|1024|16384|folders=m3u,cue\n", manifest)
-            for setting in ("aspect|Aspect|4-3|4-3,pixel,full",
-                            "region|Region|auto|auto,us,europe,japan,japan_pal",
-                            "recompiler|32X recompiler|on|on,off"):
-                self.assertIn(f"setting={setting}\n", manifest)
-            # What the phone app shows before an install: upstream's version, project
-            # and licence, then text.
-            self.assertRegex(manifest, r"\nproperty=PicoDrive\|[0-9.]+ \([0-9a-f]{7}\)\n")
-            self.assertIn("property=Project|PicoDrive (https://github.com/irixxxx/picodrive)\n",
-                          manifest)
-            self.assertIn("property=Licence|PicoDrive licence (non-commercial)\n", manifest)
-            self.assertIn("\ntext=\n", manifest)
+        self.tmp = Path(tempfile.mkdtemp(prefix="nbt-picodrive-package-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.key, self.public = self.tmp / "app.key", self.tmp / "app.pub"
+        subprocess.run(["openssl", "genrsa", "-out", self.key, "3072"], check=True, capture_output=True)
+        subprocess.run(["openssl", "rsa", "-in", self.key, "-pubout", "-out", self.public], check=True,
+                       capture_output=True)
+
+    def package(self, machine, *make_args):
+        """`make package` of a stand-in for the module: an ET_DYN of that
+        machine with the SDK's NBT ABI note."""
+        binary = self.tmp / "stand-in.so"
+        note = struct.pack("<III", 4, 12, 1) + b"NBT\0" + struct.pack("<III", 1, 1, 1)
+        elf = bytearray(52)
+        elf[:7] = b"\x7fELF\x01\x01\x01"
+        struct.pack_into("<HHI", elf, 16, 3, machine, 1)
+        struct.pack_into("<I", elf, 28, 52)
+        struct.pack_into("<HHH", elf, 40, 52, 32, 1)
+        phdr = struct.pack("<IIIIIIII", 4, 84, 0, 0, len(note), len(note), 4, 4)
+        binary.write_bytes(bytes(elf) + phdr + note)
+        subprocess.run(["make", "-s", "-C", str(ROOT), "package", f"BUILD_DIR={self.tmp}",
+                        f"PACKAGE_INPUT={binary}", f"APP_KEY={self.key}", f"NBT_MGR_DIR={MGR_DIR}",
+                        "APP_VERSION=0.1.0", *make_args], check=True, capture_output=True)
+
+    def test_the_original_nbt_has_its_own_package(self):
+        self.package(EM_386, "QNX_CPU=x86")
+        package = self.tmp / "picodrive-0.1.0-x86.nbt"
+        manifest = manifest_of(package)
+        self.assertIn("\nplatform=qnx6.5-x86\n", manifest)
+        self.assertIn("setting=recompiler|32X recompiler|on|on,off\n", manifest)
+        usage = subprocess.run([str(self.verify)], capture_output=True, text=True).stderr
+        if "--platform" not in usage:
+            self.skipTest(f"{self.verify} predates --platform: build it again")
+        out = subprocess.run([str(self.verify), "--platform", "qnx6.5-x86", str(package), str(self.public),
+                              "picodrive", "nbt_6.5_armv7"], check=True, capture_output=True,
+                             text=True).stdout
+        self.assertIn("app=picodrive\n", out)
+        refused = subprocess.run([str(self.verify), str(package), str(self.public), "picodrive",
+                                  "nbt_6.5_armv7"], capture_output=True, text=True)
+        self.assertNotEqual(refused.returncode, 0, "NBT Evo's verifier took the original NBT's package")
+
+    def test_the_package_declares_files_and_its_settings(self):
+        self.package(EM_ARM)
+        package = self.tmp / "picodrive-0.1.0.nbt"
+        out = subprocess.run([str(self.verify), str(package), str(self.public), "picodrive",
+                              "nbt_6.5_armv7"], check=True, capture_output=True, text=True).stdout
+        self.assertIn("app=picodrive\n", out)
+        self.assertIn("bridge=1.23\n", out)
+        self.assertIn("bridge-uses=show,controller,files,runner\n", out)
+        self.assertIn("bridge-optional=status,live-settings,gamepad,companion\n", out)
+        manifest = manifest_of(package)
+        self.assertIn("bridge-files=md,gen,smd,bin,32x,sms,gg,sg,sc,cue,iso,chd,m3u,wav,mp3,ogg"
+                      "|1024|16384|folders=m3u,cue\n", manifest)
+        for setting in ("aspect|Aspect|4-3|4-3,pixel,full",
+                        "region|Region|auto|auto,us,europe,japan,japan_pal",
+                        "recompiler|32X recompiler|on|on,off"):
+            self.assertIn(f"setting={setting}\n", manifest)
+        # What the phone app shows before an install: upstream's version, project
+        # and licence, then text.
+        self.assertRegex(manifest, r"\nproperty=PicoDrive\|[0-9.]+ \([0-9a-f]{7}\)\n")
+        self.assertIn("property=Project|PicoDrive (https://github.com/irixxxx/picodrive)\n",
+                      manifest)
+        self.assertIn("property=Licence|PicoDrive licence (non-commercial)\n", manifest)
+        self.assertIn("\ntext=\n", manifest)
 
 
 if __name__ == "__main__":

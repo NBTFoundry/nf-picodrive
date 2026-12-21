@@ -35,8 +35,9 @@ CORE_REV := $(shell git -C $(CORE_SRC) rev-parse --short=8 HEAD 2>/dev/null)
 CORE_LIB_NAME := libpicodrive.a
 # The C CPU cores and renderers (FAME/C, CZ80: no Cyclone, DrZ80 or ARM
 # assembly, which rely on unaligned access and need a generator), the SH2
-# recompiler for the 32X (its ARM back end on the head unit), the bundled zlib
-# and Tremor (no system library), CHD images (libchdr).
+# recompiler for the 32X (its ARM back end on NBT Evo, its x86 one on the
+# original NBT), the bundled zlib and Tremor (no system library), CHD images
+# (libchdr).
 CORE_MAKE_ARGS := platform=unix fpic= NO_ARM_ASM=1 PLATFORM_ZLIB=1 PLATFORM_TREMOR=1 use_libchdr=1 \
 	GIT_REVISION=-$(CORE_REV)
 core_dir = $(BUILD_DIR)/core/$(1)
@@ -95,9 +96,16 @@ $(call core_lib,asan): FORCE
 
 # The module: the NBT toolchain's flags and runtime (sdk/module/flags.mk).
 # clang names the machine armv7a: ARCH=arm is upstream's name for it (the SH2
-# recompiler's ARM back end, the C sound mixer).
-CORE_ENV_mod = CFLAGS="$(NBT_MOD_CFLAGS)"
-CORE_ARGS_mod = CC="$(NBT_MOD_CC)" AR="$(NBT_MOD_AR)" ARCH=arm NBT_CORE_CFLAGS="$(CORE_FLAGS_AFTER)"
+# recompiler's ARM back end, the C sound mixer). The original NBT
+# (QNX_CPU=x86, BUILD_DIR=build/x86): ARCH=i686, upstream's C cores with the
+# SH2 recompiler's x86 back end.
+# There the module runtime's missing msync() comes from src/compat/msync.h,
+# and zstd's tracing hooks stay off (ZSTD_TRACE=0): on x86 they are weak
+# symbols nothing defines, which a module may not import.
+CORE_ARCH_mod := $(if $(filter x86,$(QNX_CPU)),i686,arm)
+CORE_COMPAT_mod := $(if $(filter x86,$(QNX_CPU)),-include $(abspath src/compat/msync.h) -DZSTD_TRACE=0)
+CORE_ENV_mod = CFLAGS="$(NBT_MOD_CFLAGS) $(CORE_COMPAT_mod)"
+CORE_ARGS_mod = CC="$(NBT_MOD_CC)" AR="$(NBT_MOD_AR)" ARCH=$(CORE_ARCH_mod) NBT_CORE_CFLAGS="$(CORE_FLAGS_AFTER)"
 $(call core_lib,mod): FORCE | nbt-sdk-mod
 	$(call core_build,mod)
 
@@ -217,7 +225,10 @@ module: $(MOD_APP)
 
 # --- The module in the SDK's VM under QEMU (no GPU, no sound: both faked;
 # sdk/docs/native-apps.md for what its nbt-runner needs): a health check, then the cartridge of
-# tests/test_picodrive.py played, which must draw frames and stop cleanly. ---
+# tests/test_picodrive.py played, which must draw frames and stop cleanly.
+# With QNX_CPU=x86 (the original NBT; BUILD_DIR=build/x86) the frames come
+# from the CPU (fake-video). The core's frame time in the log ("core: N
+# frames, X ms each") is the VM's, not the car's. ---
 VM_GAME := $(BUILD_DIR)/vm/test.md
 VM_PLAY := NBT_LAUNCH=user NBT_SURFACE=5 NBT_RUNNER_FAKE_GL=1 NBT_RUNNER_FAKE_AUDIO=1 \
 	NBT_DATA_DIR=/dev/shmem NBT_FILES_DIR=/proc/boot
@@ -233,7 +244,8 @@ vm-test: $(NBT_SDK_RUNNER) $(MOD_APP) $(VM_GAME)
 		-c "waitfor /none 10" -c "slay -s TERM nbt-runner" -c "waitfor /none 3" \
 		-c "$(VM_PLAY) nbt-runner --nbt-payload /proc/boot/$(notdir $(MOD_APP)) --game test.md &" \
 		-c "waitfor /none 60" -c "slay -s TERM nbt-runner" -c "waitfor /none 3" \
-		-x 'stage: check' -x 'game: [0-9]+x[0-9]+, ' -x 'fake-gl: closed: [1-9][0-9]* frames' \
+		-x 'stage: check' -x 'game: [0-9]+x[0-9]+, ' -x 'core: [1-9][0-9]* frames, [0-9.]+ ms each' \
+		-x 'fake-(gl|video): closed: [1-9][0-9]* frames' \
 		$^
 
 # release/package.args's PicoDrive version (tools/package_version.py): again
@@ -244,13 +256,15 @@ package-args:
 # --- The signed package (release/package.args describes it) ---
 # The module: NBT Manager's nbt-runner runs it (bridge 1.7, runner).
 PACKAGE_INPUT ?= $(MOD_APP)
-PACKAGE := $(BUILD_DIR)/picodrive-$(APP_VERSION).nbt
+# QNX_CPU=x86: the original NBT's package, picodrive-<version>-x86.nbt.
+PACKAGE := $(BUILD_DIR)/picodrive-$(APP_VERSION)$(if $(filter x86,$(QNX_CPU)),-x86).nbt
+PACKAGE_PLATFORM := $(if $(filter x86,$(QNX_CPU)),--platform qnx6.5-x86)
 
 package: $(PACKAGE_INPUT)
 	@test -f "$(APP_KEY)" || { echo "APP_KEY must name the RSA signing key"; exit 1; }
 	@test -f "$(NBT_MGR_DIR)/tools/package.py" || { echo "NBT_MGR_DIR=$(NBT_MGR_DIR) has no tools/package.py"; exit 1; }
 	rm -f $(PACKAGE)
-	python3 $(NBT_MGR_DIR)/tools/package.py @release/package.args \
+	python3 $(NBT_MGR_DIR)/tools/package.py @release/package.args $(PACKAGE_PLATFORM) \
 		--version "$(APP_VERSION)" \
 		--sequence "$(APP_SEQ)" \
 		--key "$(APP_KEY)" \
@@ -276,4 +290,4 @@ $(call nbt_stamp,$(call stamp,core-host),$(CORE_MAKE_ARGS) $(CORE_ENV_host) $(CO
 $(call nbt_stamp,$(call stamp,core-asan),$(CORE_MAKE_ARGS) $(CORE_ENV_asan) $(CORE_ARGS_asan) \
 	$(CORE_PATCHES_SUM),$(CC))
 $(call nbt_stamp,$(call stamp,core-mod),$(CORE_MAKE_ARGS) $(CORE_ENV_mod) $(CORE_ARGS_mod) $(CORE_PATCHES_SUM),, \
-	$(NBT_TOOLCHAIN)/VERSION)
+	$(NBT_TOOLCHAIN)/VERSION $(if $(CORE_COMPAT_mod),src/compat/msync.h))

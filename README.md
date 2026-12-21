@@ -22,8 +22,8 @@ speakers, battery saves, save states and a pause menu. Games come from a USB
 stick or the NBT Manager phone app, copied to the head unit's hard disk.
 Installed and launched through NBT Manager.
 
-**Supported head units:** BMW NBT Evo (iDrive 6). Support for the earlier NBT
-may come later.
+**Supported head units:** BMW NBT Evo (iDrive 6). The [earlier NBT](https://nbtfoundry.github.io/compatibility.html#original-nbt)
+has a separate beta build, drawn by the CPU.
 
 Part of [NBTFoundry](https://github.com/NBTFoundry):
 [manager](https://github.com/NBTFoundry/manager) ·
@@ -156,8 +156,8 @@ The desktop build lists the games in `NBT_FILES_DIR` and keeps saves in
 `NBT_FILES_DIR=~/megadrive NBT_DATA_DIR=/tmp/picodrive ./build/nbt-picodrive-host`,
 or `--game <file>` to start one directly. The tests make a cartridge of their
 own (a few 68000 instructions writing its battery RAM); no game is needed.
-`test-align` plays it with the core under the alignment sanitizer: the head
-unit stops a misaligned access with SIGBUS, which x86 never shows.
+`test-align` plays it with the core under the alignment sanitizer: NBT Evo
+stops a misaligned access with SIGBUS, which x86 never shows.
 
 Head unit: PicoDrive is not GPL or LGPL code, so the application is a
 **module** (`sdk/docs/native-apps.md`): built with the NBT toolchain (`make -C
@@ -170,10 +170,18 @@ make APP_KEY=/path/to/apps-signing-key.pem package       # build/picodrive-<vers
 make vm-test                                             # the SDK's VM under QEMU
 ```
 
+The original NBT (x86, `sdk/docs/native-apps.md`) runs the same sources: add
+`QNX_CPU=x86 BUILD_DIR=build/x86` to these (`build/x86/picodrive-<version>-x86.nbt`;
+its `vm-test` needs the unit's libraries in `QNX_SCREEN_LIBDIR`). Its GPU has
+no shader compiler: the SDK's libretro host scales the frame on the CPU and
+draws the menus over it. `vm-test`'s frame times are the VM's, not the car's.
+
 `package` signs the module with NBT Manager's packer
 (`../manager/tools/package.py`, or `NBT_MGR_DIR`), described by
 `release/package.args`; `make package-args` writes the PicoDrive version the pin
-builds, and `make test` fails when it lags. `vm-test` runs it in the SDK's VM,
+builds, and `make test` fails when it lags; the package tests need the
+manager's `build/nbt-verify` (or `NBT_VERIFY`), with `--platform` for the x86
+one. `vm-test` runs it in the SDK's VM,
 with the SDK's own `nbt-runner` (`sdk/docs/native-apps.md`, "Testing without a
 head unit", says what building it takes). `make notice` writes
 `legal/NOTICE.txt`.
@@ -186,21 +194,26 @@ submodule per build kind under `build/core/` (upstream writes its objects next
 to its sources); `tools/core.mk`, read after them, archives upstream's object
 list into a static library. The module uses PicoDrive's C cores and renderers
 (`NO_ARM_ASM=1`: FAME/C, CZ80; no Cyclone, DrZ80 or ARM assembly, which need a
-generator and unaligned access), the SH-2 recompiler with its ARM back end for
-the 32X (`ARCH=arm`), and the zlib and Tremor PicoDrive bundles. Two flags come
-after upstream's own: `-w` and `-fno-lto` (its objects go into an archive).
+generator and unaligned access), the SH-2 recompiler for the 32X with its ARM
+back end (`ARCH=arm`) on NBT Evo and its x86 one (`ARCH=i686`) on the original
+NBT, and the zlib and Tremor PicoDrive bundles. Two flags come after upstream's
+own: `-w` and `-fno-lto` (its objects go into an archive). On x86 only,
+libretro-common's `memsync()` finds `msync()` in `src/compat/msync.h` (the
+module runtime has none; nothing calls it) and zstd's weak tracing hooks stay
+off (`ZSTD_TRACE=0`): a module imports nothing.
 
 ## Releases
 
 `.github/workflows/ci.yml` runs the host tests, the same under ASan/UBSan and
-the alignment sanitizer, and the module build on every push and pull request. A
+the alignment sanitizer, and the module builds for both head units on every push
+and pull request. A
 `vX.Y.Z` tag runs `.github/workflows/release.yml`: NBT Manager's application
 release workflow builds the module on a plain runner with the NBT toolchain (no
 private image), signs it with the apps key after a maintainer approves the run
 (the `release` environment, secret `APPS_SIGNING_KEY`, tags `v*` only) and
-publishes `picodrive-X.Y.Z.nbt`, sequence `X*1000000 + Y*1000 + Z`.
-`release/sdk.ref` is the SDK commit both build against: [SDK
-0.19.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.19.0).
+publishes `picodrive-X.Y.Z.nbt` and `picodrive-X.Y.Z-x86.nbt` (the original
+NBT), sequence `X*1000000 + Y*1000 + Z`. `release/sdk.ref` is the SDK commit
+both build against: [SDK 0.23.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.23.0).
 
 ## To confirm on the head unit
 
@@ -210,6 +223,9 @@ publishes `picodrive-X.Y.Z.nbt`, sequence `X*1000000 + Y*1000 + Z`.
 - Mega-CD discs from a cue folder and a CHD image, with the BIOS beside them.
 - The profile follows a pad plugged in and out; the iDrive controller plays
   without one.
+- The original NBT: full speed on its Atom with the frame scaled by the CPU,
+  the 32X through the recompiler's x86 back end, sound, controls and the
+  return to iDrive.
 
 ## Layout
 
@@ -218,6 +234,7 @@ publishes `picodrive-X.Y.Z.nbt`, sequence `X*1000000 + Y*1000 + Z`.
 | `third_party/picodrive/` | PicoDrive (irixxxx/picodrive), unmodified (submodule) |
 | `src/main.cpp` | The application: the SDK's libretro host with PicoDrive's settings; the game list without the BIOS files |
 | `src/controls.*` | The Mega Drive pad's layout for each pad family, the iDrive controller and the keyboard |
+| `src/compat/` | `msync()` for the original NBT's module build (`msync.h`) |
 | `tests/` | Controls unit test (`controls_test.cpp`), health check, play and package tests (`test_picodrive.py`) |
 | `tools/` | `core.mk` (upstream's objects into a library); PicoDrive's version for the package (`package_version.py`); notices (`make_notice.py`) |
 | `release/` | The package description and the SDK commit to build against |
